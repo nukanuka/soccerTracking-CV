@@ -1,0 +1,29 @@
+{
+  "frame": 0,
+  "points": {
+    "corner_TR": [
+      478,
+      390
+    ],
+    "Rpen_top_goalline": [
+      854,
+      446
+    ],
+    "Rpen_top_corner": [
+      90,
+      506
+    ],
+    "Rpen_bot_corner": [
+      1903,
+      881
+    ],
+    "Rgoal_top_goalline": [
+      1227,
+      498
+    ],
+    "Rgoal_top_corner": [
+      1004,
+      521
+    ]
+  }
+}
