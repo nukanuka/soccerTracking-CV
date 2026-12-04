@@ -1,7 +1,6 @@
-# camera pans in the clip so H from frame 0 goes stale
-# track grass/line points between frames with LK, fit a frame-to-frame homography (RANSAC)
-# and chain it: H_t = H_0 @ inv(C_t) where C_t maps frame-0 pixels to frame-t pixels
-#   python src/camera_motion.py --input .../img1 --H results/H.npy --dets results/detections.csv --out results/H_per_frame.npy
+# camera pans so the frame 0 H gets worse over time
+# track bg points with lk, fit a frame-to-frame H (ransac), then H_t = H_0 @ inv(C_t)
+# python src/camera_motion.py --input .../img1 --H results/H.npy --dets results/detections.csv --out results/H_per_frame.npy
 import argparse
 from collections import defaultdict
 import csv
@@ -16,7 +15,7 @@ LK = dict(winSize=(21, 21), maxLevel=3,
 
 
 def bg_mask(field, boxes):
-    # field pixels minus the players, so we only follow the ground plane
+    # field minus player boxes, so we only track the ground
     m = cv2.erode(field, np.ones((15, 15), np.uint8))
     for x, y, w, h in boxes:
         cv2.rectangle(m, (int(x - 10), int(y - 10)), (int(x + w + 10), int(y + h + 10)), 0, -1)
@@ -37,7 +36,7 @@ def main():
             boxes[int(r["frame"])].append([float(r[k]) for k in "xywh"])
 
     H0 = np.load(a.H)
-    # keyframe version: keep following the same points from a keyframe so error doesnt pile up every frame
+    # stay on the same keyframe points so error doesnt pile up every frame
     C_key = np.eye(3)  # frame 0 -> keyframe
     Hs, prev, key_pts, cur_pts = [], None, None, None
     C = np.eye(3)

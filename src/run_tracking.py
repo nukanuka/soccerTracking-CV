@@ -1,5 +1,5 @@
-# runs the LK tracker on nihal's detections.csv and draws steady boxes
-#   python src/run_tracking.py --input SoccerNet/tracking/test/SNMOT-116/img1 --dets results/detections.csv --out results/
+# run lk tracker on nihal's detections.csv
+# python src/run_tracking.py --input .../img1 --dets results/detections.csv --out results/
 import argparse, csv, os
 from collections import defaultdict
 import cv2

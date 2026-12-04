@@ -1,5 +1,5 @@
-# lucas-kanade tracker that keeps one steady box per player
-# detections only snap the box back, LK carries it when HOG misses
+# lk tracker, one box per player
+# detections snap the box back, lk fills in when hog misses
 import numpy as np
 import cv2
 from collections import Counter, deque
@@ -28,14 +28,14 @@ class Track:
 
 
 def overlap(a, b):
-    # intersection over the smaller box, catches a small box sitting inside a big one
+    # overlap vs the smaller box (helps when one box is inside another)
     iw = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
     ih = max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
     return iw * ih / max(min(a[2] * a[3], b[2] * b[3]), 1e-6)
 
 
 def find_points(gray, box, grass=None):
-    # corners in the middle of the box, skip grass so we follow the player not the field
+    # corners in the box, ignore grass so we track the player not the field
     x, y, w, h = box
     x0, y0 = int(max(x + 0.15 * w, 0)), int(max(y + 0.1 * h, 0))
     x1, y1 = int(min(x + 0.85 * w, gray.shape[1])), int(min(y + 0.9 * h, gray.shape[0]))
@@ -56,7 +56,7 @@ class LKTracker:
         self.tracks, self.next_id, self.prev = [], 1, None
 
     def lk_step(self, gray):
-        # move every track by the median flow of its points (forward-backward checked)
+        # move each track by the median flow (fwd-back check)
         for t in self.tracks:
             ok = False
             if self.prev is not None and t.pts is not None and len(t.pts) >= 3:

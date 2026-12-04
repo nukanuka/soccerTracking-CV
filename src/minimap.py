@@ -1,6 +1,6 @@
-# projects each track's foot point to the pitch (meters), smooths it, draws the minimap
-#   python src/minimap.py --input .../img1 --tracks results/tracks.csv --H results/H_per_frame.npy --out results/
-# --H can be one 3x3 (static camera) or one per frame from camera_motion.py
+# project foot points onto the pitch, smooth, draw the minimap
+# python src/minimap.py --input .../img1 --tracks results/tracks.csv --H results/H_per_frame.npy --out results/
+# --H can be a single 3x3 or one per frame from camera_motion.py
 import argparse, csv, os
 from collections import defaultdict, deque
 import cv2
@@ -18,8 +18,8 @@ def get_H(Hs, fi):
 
 
 def project_tracks(tracks, Hs, window=7, max_step=0.6):
-    # raw: foot point through H. smooth: moving average of the last few raw points
-    # max_step (m/frame, about 15 m/s at 25 fps) throws out jumps that cant be real
+    # raw = foot point through H, smooth = average of last few points
+    # drop jumps that are too big to be a real player
     hist = defaultdict(lambda: deque(maxlen=window))
     out = []
     for r in tracks:

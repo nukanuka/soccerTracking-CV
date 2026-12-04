@@ -1,10 +1,5 @@
-# compares boxes to soccernet gt.txt
-# - precision / recall / mean iou at iou >= 0.5
-# - flicker: how many times a gt player's box turns off and back on
-# - jitter: frame to frame change in (our box - gt box), so real motion doesnt count
-# - id switches (only if the csv has an id column)
-# - team confusion matrix vs gameinfo.ini
-#   python src/eval_tracking.py --gt .../SNMOT-116 --pred results/tracks.csv
+# eval against soccernet gt (iou, flicker, jitter, id switches, teams, minimap rmse)
+# python src/eval_tracking.py --gt .../SNMOT-116 --pred results/tracks.csv
 import argparse, configparser, csv, os
 from collections import defaultdict
 import numpy as np
@@ -103,8 +98,7 @@ def main():
     print(cm)
     print(f"team accuracy {max(acc1, acc2):.3f} (best of the two A/B mappings)")
 
-    # minimap rmse: gt foot point and our point both go through the same H,
-    # so this measures tracking/smoothing error on the map, not the homography itself
+    # minimap rmse: push gt feet through the same H, so this is tracking error not H error
     if a.pitch:
         from homography import project
         Hs = np.load(a.H)

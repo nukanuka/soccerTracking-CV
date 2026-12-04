@@ -1,6 +1,6 @@
-# Soccer CV: player tracking and 2D minimap (Group 29)
+# Soccer player tracking and 2D minimap (Group 29)
 
-Sections 1-8 are Nihal's part (pitch mask, HOG + NMS, K-means teams, homography). Section 9 is Nikil's part (minimap projection, Lucas-Kanade tracking, smoothing, camera motion, evaluation), which runs on the files Nihal's code writes.
+Sections 1-8 are Nihal's part (pitch mask, HOG + NMS, K-means teams, homography). Section 9 is Nikil's part (minimap, LK tracking, smoothing, camera motion, and evaluation). It uses the files that Nihal's scripts write.
 
 ## 1. Setup
 ```bash
@@ -78,7 +78,7 @@ He adds LK tracking (persistent IDs between frames) and smoothing on top of this
 ## 9. Nikil's part (tracking, minimap, camera motion, evaluation)
 
 ### Run it
-Run these after Nihal's `run_my_part.py` has written `results/H.npy` and `results/detections.csv`.
+Do this after Nihal's `run_my_part.py` has already written `results/H.npy` and `results/detections.csv`.
 ```bash
 # (a) LK tracking on the detections -> results/tracks.csv, results/tracked.mp4
 python src/run_tracking.py --input SoccerNet/tracking/test/SNMOT-116/img1 --dets results/detections.csv --out results/
@@ -92,27 +92,27 @@ python src/minimap.py --input SoccerNet/tracking/test/SNMOT-116/img1 --tracks re
 # (d) compare to SoccerNet ground truth
 python src/eval_tracking.py --gt SoccerNet/tracking/test/SNMOT-116 --pred results/tracks.csv --pitch results/pitch_tracks.csv
 ```
-Useful flags: `--max-lost` (frames a track can coast on LK, default 15), `--min-hits` (detections before a track shows, default 5), `--alpha` (box smoothing, default 0.4), `--window` (minimap moving average, default 7).
+Flags I used: `--max-lost` (how long a track can coast on LK, default 15), `--min-hits` (detections before a track shows up, default 5), `--alpha` (box smoothing, default 0.4), `--window` (minimap moving average, default 7).
 
 ### What each file does
 | File | What it does |
 |---|---|
-| `src/track_lk.py` | Tracker. Pyramidal LK moves points inside each box frame to frame, with a forward-backward check to drop bad points. New detections are matched to tracks by IoU >= 0.3. A missed player coasts on LK for up to 15 frames. Box center smoothed with an EMA, box size is the median of the last 15 frames, and team is a vote over the last 25 frames. |
-| `src/run_tracking.py` | Runs the tracker on `detections.csv` and writes `tracks.csv` and a video with steady boxes. |
-| `src/camera_motion.py` | Tracks grass/line points with LK between frames, fits a frame-to-frame homography with RANSAC, and chains it onto Nihal's H so the projection follows the camera pan. |
-| `src/minimap.py` | Takes the bottom center of each box (the feet), projects it through H onto the 105x68 m pitch, smooths it with a 7-frame moving average, and draws the minimap. |
-| `src/eval_tracking.py` | Precision, recall, mean IoU, flicker (drop-outs), jitter, ID switches, team confusion matrix, and minimap RMSE against SoccerNet `gt.txt` and `gameinfo.ini`. |
+| `src/track_lk.py` | The tracker. Pyramidal LK follows points inside each box, and a forward-backward check drops bad points. New detections get matched to tracks if IoU >= 0.3. If a player is missed, the track keeps going on LK for up to 15 frames. Box center is an EMA, box size is the median of the last 15 frames, and team is a vote over the last 25 frames. |
+| `src/run_tracking.py` | Runs the tracker on `detections.csv` and writes `tracks.csv` plus a video with the boxes. |
+| `src/camera_motion.py` | Tracks grass/line points with LK, fits a frame-to-frame homography with RANSAC, and chains it onto Nihal's H so the map follows the camera pan. |
+| `src/minimap.py` | Takes the bottom center of each box (the feet), projects it through H onto the 105x68 m pitch, smooths with a 7-frame moving average, and draws the minimap. |
+| `src/eval_tracking.py` | Precision, recall, mean IoU, flicker (drop-outs), jitter, ID switches, team confusion matrix, and minimap RMSE vs SoccerNet `gt.txt` and `gameinfo.ini`. |
 
 ### Outputs in `results/`
 - `tracks.csv`: tracked boxes with ids and teams
 - `H_per_frame.npy`: one homography per frame
 - `pitch_tracks.csv`: smoothed pitch positions in meters
 - `figures/minimap_f50.png`, `figures/minimap_f300.png`: broadcast frame next to the minimap
-- `figures/flicker_before_after_strip.png`: same players over 8 frames, detection only (top) vs with tracking (bottom)
+- `figures/flicker_before_after_strip.png`: same players over 8 frames, detection only on top, tracking on the bottom
 - `figures/trajectory_raw_vs_smoothed.png`: one player's minimap path, raw vs smoothed
-- `figures/homography_drift_f750.png`: frame 750 with the pitch lines projected, fixed H (left) vs per-frame H (right)
+- `figures/homography_drift_f750.png`: frame 750 with the pitch lines projected, fixed H on the left, per-frame H on the right
 
-The videos are too big for GitHub, so they are not included. Running the commands above recreates them.
+The videos are too big for GitHub so I left them out. The commands above will remake them.
 
 ### Results on SNMOT-116
 - Drop-outs: 788 with detection only, 261 with tracking
