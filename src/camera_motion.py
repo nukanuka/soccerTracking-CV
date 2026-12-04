@@ -1,5 +1,5 @@
-# camera pans so the frame 0 H gets worse over time
-# track bg points with lk, fit a frame-to-frame H (ransac), then H_t = H_0 @ inv(C_t)
+# camera pans so the frame-0 H goes stale pretty quick
+# track bg pts with lk and update H each frame (H_t = H_0 @ inv(C_t))
 # python src/camera_motion.py --input .../img1 --H results/H.npy --dets results/detections.csv --out results/H_per_frame.npy
 import argparse
 from collections import defaultdict
@@ -15,7 +15,7 @@ LK = dict(winSize=(21, 21), maxLevel=3,
 
 
 def bg_mask(field, boxes):
-    # field minus player boxes, so we only track the ground
+    # cut the players out so we only track grass and lines
     m = cv2.erode(field, np.ones((15, 15), np.uint8))
     for x, y, w, h in boxes:
         cv2.rectangle(m, (int(x - 10), int(y - 10)), (int(x + w + 10), int(y + h + 10)), 0, -1)
@@ -36,8 +36,8 @@ def main():
             boxes[int(r["frame"])].append([float(r[k]) for k in "xywh"])
 
     H0 = np.load(a.H)
-    # stay on the same keyframe points so error doesnt pile up every frame
-    C_key = np.eye(3)  # frame 0 -> keyframe
+    # stick with the same keyframe pts so small errors dont add up
+    C_key = np.eye(3)  # frame 0 -> this keyframe
     Hs, prev, key_pts, cur_pts = [], None, None, None
     C = np.eye(3)
     for fi, fr in enumerate(frame_source(a.input)):
@@ -50,12 +50,12 @@ def main():
             fb = np.linalg.norm((cur_pts - p0).reshape(-1, 2), axis=1)
             ok = (st.ravel() == 1) & (st2.ravel() == 1) & (fb < 1.0)
             key_pts, cur_pts = key_pts[ok], p1[ok]
-            if len(cur_pts) >= 8:
+            if len(cur_pts) >= 8:  # need at least a few pts or the fit is garbage
                 G, _ = cv2.findHomography(key_pts, cur_pts, cv2.RANSAC, 2.0)
                 if G is not None:
                     C = G @ C_key
         Hs.append(H0 @ np.linalg.inv(C))
-        # new keyframe when too many points got lost
+        # lost too many pts, pick a new keyframe
         if cur_pts is None or len(cur_pts) < 150:
             C_key = C.copy()
             key_pts = cv2.goodFeaturesToTrack(gray, 600, 0.005, 12, mask=m, blockSize=7)

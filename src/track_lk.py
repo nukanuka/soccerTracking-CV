@@ -1,5 +1,5 @@
-# lk tracker, one box per player
-# detections snap the box back, lk fills in when hog misses
+# lucas-kanade tracker
+# dets snap the box back, lk keeps going when hog misses a frame
 import numpy as np
 import cv2
 from collections import Counter, deque
@@ -15,7 +15,7 @@ class Track:
         self.cx, self.cy = box[0] + box[2] / 2, box[1] + box[3] / 2
         self.ws, self.hs = deque([box[2]], maxlen=15), deque([box[3]], maxlen=15)
         self.w, self.h = box[2], box[3]
-        self.teams = deque([team] if team else [], maxlen=25)  # recent team labels
+        self.teams = deque([team] if team else [], maxlen=25)  # vote over last 25 frames
         self.pts = None
         self.vx, self.vy = 0.0, 0.0
         self.hits, self.lost = 1, 0
@@ -28,14 +28,14 @@ class Track:
 
 
 def overlap(a, b):
-    # overlap vs the smaller box (helps when one box is inside another)
+    # like iou but vs the smaller box, catches one box sitting inside another
     iw = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
     ih = max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
     return iw * ih / max(min(a[2] * a[3], b[2] * b[3]), 1e-6)
 
 
 def find_points(gray, box, grass=None):
-    # corners in the box, ignore grass so we track the player not the field
+    # corners on the player; skip grass or we just follow the field
     x, y, w, h = box
     x0, y0 = int(max(x + 0.15 * w, 0)), int(max(y + 0.1 * h, 0))
     x1, y1 = int(min(x + 0.85 * w, gray.shape[1])), int(min(y + 0.9 * h, gray.shape[0]))
@@ -56,7 +56,7 @@ class LKTracker:
         self.tracks, self.next_id, self.prev = [], 1, None
 
     def lk_step(self, gray):
-        # move each track by the median flow (fwd-back check)
+        # lk loses points sometimes so check it backwards too
         for t in self.tracks:
             ok = False
             if self.prev is not None and t.pts is not None and len(t.pts) >= 3:
@@ -70,18 +70,17 @@ class LKTracker:
                     t.pts = p1[good].reshape(-1, 1, 2)
                     ok = True
             if not ok:
-                # not enough points, keep last velocity but slow it down
+                # not enough pts, coast and slow down a bit
                 t.vx, t.vy = 0.8 * t.vx, 0.8 * t.vy
                 t.pts = None
             t.cx += t.vx
             t.cy += t.vy
 
     def update(self, frame, dets, grass=None):
-        # dets: list of ((x,y,w,h), team)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         self.lk_step(gray)
 
-        # greedy iou matching, best pairs first
+        # match dets to tracks, best iou first
         pairs = []
         for i, t in enumerate(self.tracks):
             for j, (b, _) in enumerate(dets):
@@ -95,11 +94,11 @@ class LKTracker:
                 continue
             used_t.add(i); used_d.add(j)
             t, (b, team) = self.tracks[i], dets[j]
-            # ema on the center so it doesnt jump to every new detection
+            # ema so the box doesnt jump every time we get a new det
             a = self.alpha
             t.cx = (1 - a) * t.cx + a * (b[0] + b[2] / 2)
             t.cy = (1 - a) * t.cy + a * (b[1] + b[3] / 2)
-            # box size = running median of recent detections
+            # median size is way less jittery than the raw det
             t.ws.append(b[2]); t.hs.append(b[3])
             t.w, t.h = float(np.median(t.ws)), float(np.median(t.hs))
             if team:
@@ -114,7 +113,7 @@ class LKTracker:
                 if t.pts is None or len(t.pts) < 5:
                     t.pts = find_points(gray, t.box(), grass)
 
-        # new tracks for detections nobody matched (unless they sit on top of a track)
+        # leftover dets become new tracks (skip if theyre already on someone)
         for j, (b, team) in enumerate(dets):
             if j in used_d or any(overlap(t.box(), b) > 0.5 for t in self.tracks):
                 continue
@@ -123,16 +122,15 @@ class LKTracker:
             self.tracks.append(t)
             self.next_id += 1
 
-        # drop tracks that have been lost too long or left the frame
         H, W = gray.shape
         self.tracks = [t for t in self.tracks if t.lost <= self.max_lost
                        and -50 < t.cx < W + 50 and -50 < t.cy < H + 50]
-        # merge duplicates: if two tracks overlap a lot keep the one seen more
+        # if two tracks land on the same guy, keep the one with more hits
         keep = []
         for t in sorted(self.tracks, key=lambda t: -t.hits):
             if all(overlap(t.box(), k.box()) < 0.7 for k in keep):
                 keep.append(t)
         self.tracks = keep
         self.prev = gray
-        # only show tracks seen a few times so one-frame false hits dont flash
+        # wait a few hits before drawing so random flashes dont show up
         return [t for t in self.tracks if t.hits >= self.min_hits]

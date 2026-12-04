@@ -1,6 +1,6 @@
-# project foot points onto the pitch, smooth, draw the minimap
+# project foot pts onto the pitch and draw a top-down map
 # python src/minimap.py --input .../img1 --tracks results/tracks.csv --H results/H_per_frame.npy --out results/
-# --H can be a single 3x3 or one per frame from camera_motion.py
+# --H can be one 3x3 or one per frame
 import argparse, csv, os
 from collections import defaultdict, deque
 import cv2
@@ -18,14 +18,14 @@ def get_H(Hs, fi):
 
 
 def project_tracks(tracks, Hs, window=7, max_step=0.6):
-    # raw = foot point through H, smooth = average of last few points
-    # drop jumps that are too big to be a real player
+    # 7 frames felt smooth enough
+    # skip crazy jumps, those are usually a bad projection
     hist = defaultdict(lambda: deque(maxlen=window))
     out = []
     for r in tracks:
         f, tid = r["frame"], r["id"]
         px, py = project(get_H(Hs, f - 1), [[r["foot_x"], r["foot_y"]]])[0]
-        # drop points that land way off the pitch
+        # way off the pitch, ignore
         if not (-3 < px < PITCH_W + 3 and -3 < py < PITCH_H + 3):
             continue
         h = hist[tid]
@@ -68,7 +68,7 @@ def main():
             cv2.putText(mm, str(p["id"]), (int(x) + 6, int(y) - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 0, 0), 1)
             bx, by = float(p["x"]), float(p["y"])
             cv2.rectangle(fr, (int(bx), int(by)), (int(bx + float(p["w"])), int(by + float(p["h"]))), col, 2)
-        # broadcast frame on top, minimap underneath at the same width
+        # broadcast on top, minimap under it
         mm_big = cv2.resize(mm, (fr.shape[1], int(mm.shape[0] * fr.shape[1] / mm.shape[1])))
         vis = np.vstack([fr, mm_big])
         if writer is None:

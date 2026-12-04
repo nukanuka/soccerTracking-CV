@@ -1,4 +1,4 @@
-# eval against soccernet gt (iou, flicker, jitter, id switches, teams, minimap rmse)
+# compare our boxes to the soccernet gt
 # python src/eval_tracking.py --gt .../SNMOT-116 --pred results/tracks.csv
 import argparse, configparser, csv, os
 from collections import defaultdict
@@ -56,7 +56,7 @@ def main():
     pred = load_pred(a.pred)
 
     tp = n_gt = n_pred = 0
-    ious, hit = [], defaultdict(dict)  # hit[gt_id][frame] = (pred_id, pred box, gt box, team)
+    ious, hit = [], defaultdict(dict)  # hit[gid][frame] = (id, pred box, gt box, team)
     for f in sorted(gt):
         g = [x for x in gt[f] if role.get(x[0]) != "ball"]
         p = pred.get(f, [])
@@ -65,7 +65,7 @@ def main():
             tp += 1; ious.append(s)
             hit[g[i][0]][f] = (p[j][0], p[j][1], g[i][1], p[j][2])
 
-    # flicker = times a gt player is covered, then missed, then covered again
+    # flicker = box disappeared then came back
     flicker, jit, idsw = 0, [], 0
     for gid, fr in hit.items():
         frames = [f for f in sorted(gt) if any(x[0] == gid for x in gt[f])]
@@ -76,10 +76,10 @@ def main():
         for f in frames:
             if f in fr and f - 1 in fr:
                 e1 = np.subtract(fr[f][1], fr[f][2]); e0 = np.subtract(fr[f - 1][1], fr[f - 1][2])
-                jit.append(np.abs(e1 - e0))
+                jit.append(np.abs(e1 - e0))  # error wiggle, not the player running
     jit = np.mean(jit, axis=0)
 
-    # team confusion: rows = gt (L, R, REF), cols = pred (A, B, REF, none)
+    # rows = gt, cols = our labels (try swapping A/B later, kmeans names are random)
     rows, cols = ["L", "R", "REF"], ["A", "B", "REF", ""]
     cm = np.zeros((3, 4), int)
     for gid, fr in hit.items():
@@ -98,7 +98,7 @@ def main():
     print(cm)
     print(f"team accuracy {max(acc1, acc2):.3f} (best of the two A/B mappings)")
 
-    # minimap rmse: push gt feet through the same H, so this is tracking error not H error
+    # same H for us and gt, so this is tracking error not H being wrong
     if a.pitch:
         from homography import project
         Hs = np.load(a.H)

@@ -1,4 +1,4 @@
-# run lk tracker on nihal's detections.csv
+# run the tracker on detections.csv, write tracks.csv + a video
 # python src/run_tracking.py --input .../img1 --dets results/detections.csv --out results/
 import argparse, csv, os
 from collections import defaultdict
@@ -39,7 +39,7 @@ def main():
         if a.max_frames and fi >= a.max_frames:
             break
         grass, _ = pitch_mask(fr)
-        shown = tracker.update(fr, dets.get(fi + 1, []), grass)  # csv frames start at 1
+        shown = tracker.update(fr, dets.get(fi + 1, []), grass)  # csv is 1-indexed
         vis = fr.copy()
         for t in shown:
             x, y, w, h = t.box()
